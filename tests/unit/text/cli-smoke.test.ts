@@ -133,4 +133,24 @@ describe('NodeテキストCLIの起動・実世界操作',()=>{
     expect(p.stdout).toBe('')
     expect(p.stderr).toContain('INVALID_ARGUMENT')
   })
+
+  it('再介入の構文失敗はA1保持・実行失敗は破棄後復旧',()=>{
+    const I='intervene 1260 ',P='person-exp-04 person-exp-05',D='debug 1260 A1 B-004'
+    const {p,lines,out}=cli(J,['observe 1260 A0',I+P+' 20 5',D,I+P+' 2.0 5',D,
+      I+'no-such person-exp-05 20 5','observe 1260 A1','compare 1260',D,
+      'inspect person person-exp-04 1260 A1','observe 1260 A0',I+P+' -20 5',D,'compare 1260','exit'].join('\n')+'\n')
+    expect(p.status).toBe(0);expect(out).toHaveLength(14)
+    expect(out.map(o=>o.ok?1:0)).toEqual([1,1,1,0,1,0,0,0,0,0,1,1,1,1])
+    expect([0,1,2,4,10,11,12,13].map(i=>`${out[i].action}:${out[i].channel}`)).toEqual([
+      'observe:PLAYER','intervene:PLAYER','debug:DEBUG','debug:DEBUG',
+      'observe:PLAYER','intervene:PLAYER','debug:DEBUG','compare:PLAYER'])
+    const m=(i:number)=>String((out[i] as Out&{message?:string}).message)
+    expect(out[3].code).toBe('INVALID_NUMBER');expect(m(3)).toContain('既存の履歴は変更していません')
+    expect(out[5].code).toBe('UNKNOWN_PERSON');expect(m(5)).toContain('旧A1は破棄済み')
+    expect(out.slice(6,10).map(o=>o.code)).toEqual(Array(4).fill('NO_BRANCH'))
+    expect(lines[4]).toBe(lines[2]);expect(lines[10]).toBe(lines[0]);expect(lines[12]).not.toBe(lines[2])
+    expect(out[11].data).toMatchObject({input:{signedDelta:-20}})
+    for(const i of [2,12]){const t=out[i].data?.traces as {ruleId:string;year:number}[]
+      expect(t.length).toBeGreaterThan(0);expect(t.every(x=>x.ruleId==='B-004'&&x.year===1260)).toBe(true)}
+  },120000)
 })
