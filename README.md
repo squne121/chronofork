@@ -1,7 +1,8 @@
 # Project Chronofork
 
 React + TypeScript + Vite によるゲーム開発リポジトリ。現在は試験用の試遊UI（experimental / CALIBRATION_ONLY）のみで、正式なゲーム機能・勝敗は未成立です。
-承認済みMVP仕様は `docs/spec/`、実装契約は `docs/contracts/`、決定記録は `docs/decisions/` にあります。承認待ちの事項は `docs/spec/pending-approvals.md`。ライセンスは未設定です（権利の再利用条件は未決定）。
+ゲーム全体の完成像を基準に並行・反復して開発し、『亡国の王冠』を第1検証シナリオとします。[全体の完成像・開発ロードマップ](docs/planning/development-roadmap.md)に、検証の分担と次の合流点をまとめています。
+承認済みの第1検証シナリオ仕様（従来のMVP仕様）は `docs/spec/`、実装契約は `docs/contracts/`、決定記録は `docs/decisions/` にあります。承認待ちの事項は `docs/spec/pending-approvals.md`。ライセンスは未設定です（権利の再利用条件は未決定）。
 
 ## 開発
 
