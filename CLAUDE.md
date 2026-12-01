@@ -2,7 +2,7 @@
 
 - ゲーム仕様の正本は GitHub 内の承認済み仕様（`docs/spec/`、`docs/contracts/`、`docs/decisions/`）。会話の断片や推測で仕様を復元しない。
 - ゲーム仕様の変更にはユーザー承認が必要。技術的な実装判断（構成・ライブラリ・テスト設計）は Claude Code に委任。
-- ゲーム実装の際は、関連する仕様・契約の必要範囲を読む（目安: `docs/spec/mvp-spec.md`（規則）→ `docs/contracts/mvp-implementation-contract.md`・`first-vertical-slice.md`（技術契約・実装順））。すべての作業で全文書の読込は不要。`docs/spec/pending-approvals.md` は未承認で、実装の根拠にしない（根拠のない成功扱いをせず PENDING にする）。
+- 作業対象の下位 `CLAUDE.md` と必要な仕様・契約のみ読む。[領域別の参照入口](docs/decisions/README.md#作業別の参照入口)を必要時に利用し、DEC台帳は全件読まず該当決定だけ確認する。第1検証シナリオの規則は `docs/spec/mvp-spec.md`、未承認の境界は `docs/spec/pending-approvals.md`（根拠のない成功扱いをせず PENDING）。全体の開発優先順位は [ロードマップ](docs/planning/development-roadmap.md) に従う。
 - 意思決定の検討・記録・統合は [`docs/decisions/README.md`](docs/decisions/README.md) に従う。採用済みの方針は再承認しない。DEC の採番・台帳編集は共通受付ブランチに集約し、各作業ブランチで独立に行わない。
 - LICENSE は未設定。ユーザー承認なしに追加しない。
 
