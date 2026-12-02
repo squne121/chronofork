@@ -191,7 +191,8 @@ export function DeskDocuments({ history: suppliedHistory, slice, openRequest, hi
           {limited && <RelationshipBasis history={history} left={pair[0]} right={pair[1]} />}
           <RecordedTrust trace={t} />
           <RecordedNegotiation trace={t} nameOf={id => view.name({kind:'person',id})}
-            dynastyOf={id => history.start.kind === 'CONFIRMED' ? history.start.world.legal.dynasties.find(d => d.dynastyId === id)?.name : undefined} />
+            dynastyOf={id => history.start.kind === 'CONFIRMED' ? history.start.world.legal.dynasties.find(d => d.dynastyId === id)?.name : undefined}
+            houseOf={id => history.start.kind === 'CONFIRMED' ? history.start.world.houses.find(h => h.houseId === id)?.name : undefined} />
           {b004Sources.map(id => <p key={id}>{link(w,{kind:'trace',id},'この交渉が参照した婚姻候補の審査を開く')}</p>)}
           <p>{usedTrust ? 'この審査が参照した項目のうち、2人の信頼は調整できます。閾値や法的承認は直接変更できません。'
             : t.ruleId === 'B-005' ? '交渉結果を直接指定する介入はありません。交渉が参照した得点と信頼の関係は、元の候補審査で確認できます。'

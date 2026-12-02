@@ -93,6 +93,10 @@ node --max-old-space-size=6144 --experimental-strip-types scripts/replay-playtes
 
 任意の100年実計算（通常 CI の対象外）：`node --max-old-space-size=6144 --experimental-strip-types tests/integration/replay-playtest.ts observation <既存のlocal-runs内ディレクトリ>`（`comparison` も実行）。生成された `a0.json` と `a0-a1.json` を上記 CLI で別プロセスから照合できます。
 
+### v5 実験入口（experimental・#211）
+
+URL に `?play=v5` を付けて開くと、v5（DEC-197 家系存続、drift 0、MOTIVATION）の限定試遊を既存の編纂机で開きます（seed 20260102 固定の試験用校正ケース。正式シナリオの開始 seed・攻略ではありません）。「技術情報」の構成表示は `experimental-multi-house-v5-dec197-lineage-continuity-drift-0 / 0eccfe24aea8af2c`。通常入口の「限定試遊を開始」は従来の v2（seed 20260303）のままです。「限定試遊を退出して通常入口へ」で URL の入口指定を外して通常入口へ戻り、同じ URL で再訪できます。証跡は同じ schemaVersion 1 で `config.configuration` が `LIMITED_PLAYTEST_V5` になり、上記 CLI がその構成で再計算・照合します（v2 との取り違えは拒否）。統合スクリプトは `PLAYTEST_CONFIGURATION=v5` を付けると v5 で生成します。
+
 ## 運用
 
 - `main` へは PR 経由のみ（Squash merge）。必須チェックは `quick-check`（型検査・ESLint・Vitest・ビルド・Playwright smoke）。

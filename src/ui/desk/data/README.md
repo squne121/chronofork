@@ -61,4 +61,8 @@ session.reset()
 
 `relationship(leftId, rightId)` の `YEAR_START_BASE` は、SIM の `RECORDED` / `DERIVED` / `UNKNOWN` とその根拠を返します。肯定結果の `throughYear` が基礎値の対象年で、閲覧年や当年の介入後の値ではありません。当年の実効値・採否は同じ枝・年の `records` と実 `trace` を参照します。関係値を読めても、Event/Trace に `TRANSFER_OMISSION` がないとは限りません。候補登録上限の `DEFER` は実 Trace の技術的な予算制約であり、世界内の法的理由には置き換えません。技術評価は正式勝利として表示しません。
 
+### v5 実験入口（#211）
+
+`createLimitedPlaytestSession('LIMITED_PLAYTEST_V5')` は v5（`multiHouseLineageRunConfigIdentity(0, 'MOTIVATION')`、seed `20260102`）の同じ経路です。`?play=v5` の入口からだけ作成し、通常入口・v2 とは Worker・要求世代・候補・資料を共有しません。構成名・seed・完全 identity は `limited-config.ts` の構成ごとに照合し、`limitedPlayConfig()` などの引数省略は従来の v2 を指します（v5 の照合で省略すると v5 を拒否する側に倒れます）。開始世界と B-009 校正は v2 drift-0 と同一のため、年初の信頼基礎値の観測器は共有します。
+
 開発者用の実 Worker 受入は `tests/unit/ui/desk-data/run-limited-browser.ts`（Vitest/標準 E2E には含めない）。専用ポートで `npm run dev -- --host 127.0.0.1 --port 5295 --strictPort`、別シェルで `node --experimental-strip-types tests/unit/ui/desk-data/run-limited-browser.ts http://127.0.0.1:5295 <工程2F証跡ディレクトリ>`。入力例は検証専用で、プレイヤーへの提示には使いません。

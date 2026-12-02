@@ -4,7 +4,7 @@ import {
   createExperimentalWorld, createExperimentalOrdinaryLegalTrial, prepareExperimentalGoalContext, EXPERIMENTAL_NALVEN_GOAL,
   createExperimentalIntegratedEvaluators, createExperimentalIntegratedTimelineOptions, integratedRunConfigIdentity,
   createMultiHouseWorld, createMultiHouseEvaluators, multiHouseRunConfigIdentity, multiHouseRunConfigDigest,
-  MULTI_HOUSE_RUN_CONDITIONS, MULTI_HOUSE_GOAL, createMultiHouseDemandWorld, createMultiHouseDemandEvaluators,
+  MULTI_HOUSE_RUN_CONDITIONS, MULTI_HOUSE_GOAL, createMultiHouseDemandWorld,
   INTEGRATED_PAIR, INTEGRATED_SEED, INTEGRATED_START_YEAR, INTEGRATED_TRUST_REDUCTION,
 } from '../scenario/experimental/index.ts'
 import { rngVersion } from '../simulation/random.ts'
@@ -24,7 +24,7 @@ import type { EvaluatorMap, TimelineResult, YearProgress } from '../simulation/e
 import { normalizePersonPair } from '../simulation/intervention/index.ts'
 import type { MarriageApprovalEvidence } from '../simulation/rules/a/index.ts'
 import { EXPERIMENTAL_TUNING } from '../simulation/tuning.ts'
-import { hasDemandTrust, isCompleteLimitedA0, limitedPlayConfig, LIMITED_PLAYTEST_DRIFT, LIMITED_PLAYTEST_SEED } from './desk/data/limited-config.ts'
+import { createLimitedEvaluators, hasDemandTrust, isCompleteLimitedA0, isPlayConfiguration, limitedPlayConfig, limitedSeed, LIMITED_PLAYTEST_DRIFT } from './desk/data/limited-config.ts'
 import type { PlayConfiguration } from './desk/data/limited-config.ts'
 import type { TimelineRun } from './timeline-source.ts'
 import { extractCandidatesFromA0 } from './play-candidates.ts'
@@ -84,11 +84,11 @@ export const playModeLabel=(mode:PlayMode):string=>mode==='MULTI_HOUSE_EXPERIMEN
 let multiHouseDigest:string|undefined
 let multiHouseIdentity:ReturnType<typeof multiHouseRunConfigIdentity>|undefined
 export function playConfigId(mode:PlayMode,configuration?:PlayConfiguration):string{
-  if(configuration==='LIMITED_PLAYTEST')return limitedPlayConfig().configId
+  if(configuration!==undefined)return limitedPlayConfig(configuration).configId
   return mode==='MULTI_HOUSE_EXPERIMENTAL'?MULTI_HOUSE_RUN_CONDITIONS.configId:mode
 }
 export function playConfigDigest(mode:PlayMode,configuration?:PlayConfiguration):string|undefined{
-  if(configuration==='LIMITED_PLAYTEST')return limitedPlayConfig().configDigest
+  if(configuration!==undefined)return limitedPlayConfig(configuration).configDigest
   return mode==='MULTI_HOUSE_EXPERIMENTAL'?(multiHouseDigest??=multiHouseRunConfigDigest()):undefined
 }
 /**
@@ -197,7 +197,7 @@ function buildInputs(seed:number,ids:readonly string[],branchId:string,mode:Play
     seed,scenarioId:'experimental / 亡国の王冠 / '+playModeLabel(mode)+' / '+branchId,
     rulesetVersion:EXPERIMENTAL_TUNING.rulesetVersion,rngVersion,
     evaluatedRuleIds:ids,
-    ...(configuration==='LIMITED_PLAYTEST'?limitedPlayConfig():{configId:playConfigId(mode),configDigest:playConfigDigest(mode)}),
+    ...(configuration!==undefined?limitedPlayConfig(configuration):{configId:playConfigId(mode),configDigest:playConfigDigest(mode)}),
   }
 }
 /** Branchは正式な勝敗・coverage全域を持たないので、試験表示専用の読取TimelineResultに明示変換する。 */
@@ -219,7 +219,7 @@ function asTimelineRun(branch:Branch,parent:TimelineRun,mode:PlayMode,configurat
   }
   return {
     inputs:buildInputs(branch.seed,branch.evaluatorProfile.ruleIds,branch.branchId,mode,configuration),
-    ...(configuration==='LIMITED_PLAYTEST'?{playLedger:branch.ledger}:{}),
+    ...(configuration!==undefined?{playLedger:branch.ledger}:{}),
     initialWorld:parent.initialWorld,result,playModifierIds:branch.ledger.map(m=>m.modifierId),
   }
 }
@@ -246,7 +246,7 @@ function prepareRoot(seed:number,mode:PlayMode,configuration?:PlayConfiguration)
   if(!Number.isSafeInteger(seed)||seed<0)
     return {ok:false,code:'INVALID_SEED',message:'seedは0以上の安全整数が必要です'}
   if(configuration!==undefined){
-    if(configuration!=='LIMITED_PLAYTEST'||mode!=='MULTI_HOUSE_EXPERIMENTAL'||seed!==LIMITED_PLAYTEST_SEED)
+    if(!isPlayConfiguration(configuration)||mode!=='MULTI_HOUSE_EXPERIMENTAL'||seed!==limitedSeed(configuration))
       return {ok:false,code:'INVALID_CONFIGURATION',message:'限定試遊の構成・モード・seed が一致しません'}
     return {ok:true,context:{seed,mode,configuration,initial:createMultiHouseDemandWorld(LIMITED_PLAYTEST_DRIFT)}}
   }
@@ -270,7 +270,7 @@ function prepareRoot(seed:number,mode:PlayMode,configuration?:PlayConfiguration)
 /** A0の評価器生成と年次実行。例外は呼び出し側のtry/catchで扱う。 */
 function runRootTimeline(c:RootContext,observer?:ProgressObserver):
   Readonly<{ok:true;timeline:TimelineResult;evaluators:EvaluatorMap;a0:TimelineRun}>|Failure{
-  const evaluators=c.configuration==='LIMITED_PLAYTEST'?createMultiHouseDemandEvaluators(c.initial,[],LIMITED_PLAYTEST_DRIFT)
+  const evaluators=c.configuration!==undefined?createLimitedEvaluators(c.configuration,c.initial,[])
     :c.integrated?c.integrated.options.evaluators
     :c.mode==='MULTI_HOUSE_EXPERIMENTAL'?createMultiHouseEvaluators(c.initial,[])
     :createEvaluators(c.initial,[],c.legal!.book,c.mode,c.ordinaryTrial)
@@ -283,13 +283,13 @@ function runRootTimeline(c:RootContext,observer?:ProgressObserver):
     return {ok:false,code:'A0_HALTED',message:JSON.stringify(timeline.halt)}
   return {ok:true,timeline,evaluators,a0:{
     inputs:buildInputs(c.seed,Object.keys(evaluators),'A0-play',c.mode,c.configuration),
-    ...(c.configuration==='LIMITED_PLAYTEST'?{playLedger:[]}:{}),
+    ...(c.configuration!==undefined?{playLedger:[]}:{}),
     result:timeline,initialWorld:c.initial,playModifierIds:[],
   }}
 }
 /** A1の評価器: fork年初のWorldStateと新ledgerから、A0と同じ構成で再生成する。 */
 function forkEvaluators(c:RootContext,state:WorldState,ledger:readonly StatModifier[]):EvaluatorMap{
-  if(c.configuration==='LIMITED_PLAYTEST')return createMultiHouseDemandEvaluators(state,ledger,LIMITED_PLAYTEST_DRIFT)
+  if(c.configuration!==undefined)return createLimitedEvaluators(c.configuration,state,ledger)
   if(c.mode==='MULTI_HOUSE_EXPERIMENTAL')return createMultiHouseEvaluators(state,ledger)
   return c.integrated?createExperimentalIntegratedEvaluators(state,ledger)
     :createEvaluators(state,ledger,c.legal!.book,c.mode,c.ordinaryTrial)
@@ -297,7 +297,7 @@ function forkEvaluators(c:RootContext,state:WorldState,ledger:readonly StatModif
 /** A0を一意に決める入力すべて。介入(年・人物・補正・期間)は含めない。 */
 function a0CacheKeyOf(c:RootContext):string{
   const common={mode:c.mode,seed:c.seed,rngVersion,rulesetVersion:EXPERIMENTAL_TUNING.rulesetVersion}
-  if(c.configuration==='LIMITED_PLAYTEST')return buildA0CacheKey({...common,identity:limitedPlayConfig().configIdentity})
+  if(c.configuration!==undefined)return buildA0CacheKey({...common,identity:limitedPlayConfig(c.configuration).configIdentity})
   // 複数家門のidentityは初期世界・tuningも含むので、同じ内容を二重にキーへ入れない。
   if(c.mode==='MULTI_HOUSE_EXPERIMENTAL')return buildA0CacheKey({...common,multiHouse:multiHouseIdentity??=multiHouseRunConfigIdentity()})
   return buildA0CacheKey({
@@ -313,7 +313,7 @@ function cachedRoot(c:RootContext,cache:SingleA0Cache|undefined,key:string){
   if(!entry||c.configuration===undefined)return entry
   const {root,a0}=entry
   if(root.branchId==='A0-play'&&root.seed===c.seed&&root.ledger.length===0&&
-    a0.playLedger===root.ledger&&isCompleteLimitedA0(a0))return entry
+    a0.playLedger===root.ledger&&isCompleteLimitedA0(a0,c.configuration))return entry
   cache?.clear()
   return undefined
 }
@@ -366,7 +366,7 @@ export function runPlayComparison(input:PlayInput,observer?:ProgressObserver,opt
     return reject('DUPLICATE_INTERVENTION','同年・同対象・同一statKeyへの重複介入は禁止されています')
   const prep=prepareRoot(input.seed,mode,input.configuration)
   if(!prep.ok)return reject(prep.code,prep.message)
-  if(input.configuration==='LIMITED_PLAYTEST'&&followup)
+  if(input.configuration!==undefined&&followup)
     return reject('UNSUPPORTED_FOLLOWUP','限定試遊入口は A0/A1 の比較に対応しています')
   const modifier=playModifier(input,pair)
   try{
@@ -384,7 +384,7 @@ export function runPlayComparison(input:PlayInput,observer?:ProgressObserver,opt
       if(!made.ok)return reject('A0_ROOT_REJECTED',made.code+':'+made.message)
       root=made.branch;a0Source='COMPUTED'
       // 表示用A0はrootの凍結済み配列を共有する(同内容の複製を二重に保持しない)。
-      a0={...rootRun.a0,...(input.configuration==='LIMITED_PLAYTEST'?{playLedger:root.ledger}:{}),result:{...timeline,snapshots:root.snapshots,eventLog:root.eventLog,decisionTraces:root.decisionTraces}}
+      a0={...rootRun.a0,...(input.configuration!==undefined?{playLedger:root.ledger}:{}),result:{...timeline,snapshots:root.snapshots,eventLog:root.eventLog,decisionTraces:root.decisionTraces}}
       options.cache?.put({key,root,a0,counts:countsOf(root)})
     }
     // 対象はfork年初の実WorldState（A0の同一snapshot）で検査する。1250年に未登場の後世KEY人物も対象にできる。
@@ -538,8 +538,8 @@ export function sliceA0Observation(
   if(a0.pending||a0.logsOmitted||a0.result.status!=='COMPLETED'||a0.result.branchId!=='A0-play'||
     a0.inputs.seed!==a0.result.seed||a0.inputs.configId!==playConfigId(mode,configuration)||
     a0.inputs.configDigest!==playConfigDigest(mode,configuration)||
-    a0.inputs.configIdentity!==(configuration==='LIMITED_PLAYTEST'?limitedPlayConfig().configIdentity:undefined))return undefined
-  if(configuration==='LIMITED_PLAYTEST' ? mode!=='MULTI_HOUSE_EXPERIMENTAL'||!isCompleteLimitedA0(a0)
+    a0.inputs.configIdentity!==(configuration!==undefined?limitedPlayConfig(configuration).configIdentity:undefined))return undefined
+  if(configuration!==undefined ? mode!=='MULTI_HOUSE_EXPERIMENTAL'||!isCompleteLimitedA0(a0,configuration)
     : a0.result.snapshots.some(hasDemandTrust))return undefined
   const world=a0.result.snapshots.find(w=>w.year===year)
   if(!world)return undefined
@@ -580,7 +580,7 @@ export function sliceA0Observation(
   const knownA0Ending=buildA0KnownEnding(world,finalWorld)
   return {
     seed:a0.inputs.seed,mode,configId:a0.inputs.configId,configDigest:a0.inputs.configDigest,year,world,events,traces,counts,candidates,titleHistories,knownA0Ending,
-    ...(configuration==='LIMITED_PLAYTEST'?{configuration,configIdentity:a0.inputs.configIdentity,
+    ...(configuration!==undefined?{configuration,configIdentity:a0.inputs.configIdentity,
       branchId:a0.result.branchId,playLedger:a0.playLedger}:{}),
     personRecords:records.persons,titleLossRecords:records.losses,
     goal:a0.result.goal,technicalGoal:a0.result.technicalGoal,status:a0.result.status,a0Source,
@@ -607,7 +607,7 @@ export function runPlayObservation(
       if(!r.ok)return r
       const root=createRootBranch(r.timeline,[],r.evaluators)
       if(!root.ok)return {ok:false,code:'A0_ROOT_REJECTED',message:root.code+':'+root.message}
-      a0={...r.a0,...(input.configuration==='LIMITED_PLAYTEST'?{playLedger:root.branch.ledger}:{}),result:{...r.timeline,snapshots:root.branch.snapshots,
+      a0={...r.a0,...(input.configuration!==undefined?{playLedger:root.branch.ledger}:{}),result:{...r.timeline,snapshots:root.branch.snapshots,
         eventLog:root.branch.eventLog,decisionTraces:root.branch.decisionTraces}}
       cache.put({key,root:root.branch,a0,counts:countsOf(root.branch)})
       source='COMPUTED'

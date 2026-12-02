@@ -7,7 +7,7 @@ import { runPlayComparison, runPlayObservation } from '../src/ui/branch-play-sou
 import { historyFromObservation, historyFromPlayView } from '../src/ui/desk/data/history.ts'
 import { toDisplayView } from '../src/ui/play-view.ts'
 import { checkedModifier, evidenceBuild, EVIDENCE_MAX_BYTES, EvidenceError, exportPlaytestEvidence,
-  limitedEvidenceConfiguration, limitedReplayInput, parseEvidence } from '../src/ui/playtest-evidence.ts'
+  limitedEvidenceConfiguration, limitedReplayInputFor, parseEvidence } from '../src/ui/playtest-evidence.ts'
 import type { Evidence, EvidenceBuild } from '../src/ui/playtest-evidence.ts'
 
 const checkout = realpathSync(fileURLToPath(new URL('..', import.meta.url)))
@@ -67,6 +67,8 @@ async function recalculate(evidence: Evidence) {
   const requestId = 1
   const selection = { personId: evidence.selection.personId ?? undefined, event: evidence.selection.event ?? undefined }
   const debug = evidence.debug ? { branch: evidence.debug.branch, traceId: evidence.debug.traceId } : undefined
+  // 構成は証跡の宣言から選び、下の完全 identity 照合と再計算結果の一致で v2 / v5 の誤認を拒否する。
+  const limitedReplayInput = limitedReplayInputFor(evidence.config.configuration)
   if (!intervention) {
     const input = { ...limitedReplayInput, year }
     const cache = new SingleA0Cache()
@@ -99,7 +101,7 @@ export async function replayEvidence(evidence: Evidence): Promise<void> {
   verifyBuild(evidence.build, readCheckoutBuild(), sha => {
     try { return git('cat-file', '-t', sha) === 'commit' } catch { return false }
   })
-  if (!isDeepStrictEqual(evidence.config, await limitedEvidenceConfiguration()))
+  if (!isDeepStrictEqual(evidence.config, await limitedEvidenceConfiguration(evidence.config.configuration)))
     throw new EvidenceError('CONFIGURATION_MISMATCH', '同じ構成 ID・digest・完全 identity の SHA-256 が必要です')
   let replayed: Evidence
   try { replayed = await recalculate(evidence) }

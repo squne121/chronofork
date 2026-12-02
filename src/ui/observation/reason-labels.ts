@@ -37,7 +37,7 @@ const LABELS: Readonly<Record<string, string>> = Object.freeze({
   NO_BILATERAL_CONSENT: '双方が同意する契約案がなかった',
   CONTRACT_CHOICE_TIE: '同順位の契約案があり、案を一つに確定できなかった',
   COMMON_ANCESTOR_WITHIN_TWO_GENERATIONS: '共通の祖先が2世代以内にいると記録され、契約交渉は成立しない',
-  BOTH_PARTIES_ACCEPT_UNIQUE_CONTRACT: '双方が唯一の契約案に同意した',
+  BOTH_PARTIES_ACCEPT_UNIQUE_CONTRACT: '双方が同意した契約案のうち、両者の同意値の低い方が最も高い案が一つに定まり、その案で合意した',
   // B-002 出生
   AGE_OUTSIDE_CALIBRATION_WINDOW: '親の年齢が出生判定の対象範囲外',
   PARENTS_UNAVAILABLE: '親が不在（死亡等）のため出生は成立しない',

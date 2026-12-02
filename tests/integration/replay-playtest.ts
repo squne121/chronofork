@@ -9,7 +9,7 @@ import { historyFromObservation, historyFromPlayView } from '../../src/ui/desk/d
 import type { HistoryYear } from '../../src/ui/desk/data/history.ts'
 import { isObservationFocusEvent } from '../../src/ui/integrated-overview.ts'
 import { toDisplayView } from '../../src/ui/play-view.ts'
-import { checkedModifier, exportPlaytestEvidence, limitedReplayInput, parseEvidence, serializePlaytestEvidence } from '../../src/ui/playtest-evidence.ts'
+import { checkedModifier, exportPlaytestEvidence, limitedEvidenceConfiguration, limitedReplayInputFor, parseEvidence, serializePlaytestEvidence } from '../../src/ui/playtest-evidence.ts'
 import type { Evidence } from '../../src/ui/playtest-evidence.ts'
 
 const [action, directory, mainSha] = process.argv.slice(2)
@@ -17,9 +17,15 @@ assert(directory && (action === 'observation' || action === 'comparison' || acti
 const requestId = 1
 const build = readCheckoutBuild()
 assert.equal(build.kind, 'COMMIT', 'clean checkout の実 HEAD が必要です')
-const captureInput = { ...limitedReplayInput, year: 1253 }
+// PLAYTEST_CONFIGURATION=v5 で v5 実験入口（seed 20260102）。未指定は従来の v2 限定試遊。入力例は検証専用。
+const v5 = process.env.PLAYTEST_CONFIGURATION === 'v5'
+assert(v5 || process.env.PLAYTEST_CONFIGURATION === undefined, 'PLAYTEST_CONFIGURATION は v5 または未指定')
+const limitedReplayInput = limitedReplayInputFor(v5 ? 'LIMITED_PLAYTEST_V5' : 'LIMITED_PLAYTEST')
+const captureInput = { ...limitedReplayInput, year: v5 ? 1251 : 1253 }
 const comparisonYear = 1251
-const comparisonInput = { ...limitedReplayInput, year: 1250, firstPersonId: 'person-exp-02', secondPersonId: 'person-exp-05', signedDelta: 20, durationYears: 1 }
+const comparisonInput = v5
+  ? { ...limitedReplayInput, year: 1251, firstPersonId: 'person-exp-04', secondPersonId: 'person-exp-05', signedDelta: -20, durationYears: 1 }
+  : { ...limitedReplayInput, year: 1250, firstPersonId: 'person-exp-02', secondPersonId: 'person-exp-05', signedDelta: 20, durationYears: 1 }
 
 function refs(history: HistoryYear, branch: 'A0' | 'A1') {
   assert.equal(history.records.kind, 'COMMITTED')
@@ -81,4 +87,10 @@ if (action === 'observation') {
       modifierIds: branch.branch === 'A1' ? [modifierId] : [], yearStart: { ...branch.yearStart,
         persons: [firstPersonId, secondPersonId].map(id => ({ id, presence: 'ABSENT' })) } })) } })
   writeFileSync(join(directory, 'invalid-json.json'), '{', { flag: 'wx' })
+  if (v5) {
+    // v5 の結果を v2 と称する証跡（seed も v2 に合わせる）と、v5 と称して v2 の identity を持つ証跡。
+    const other = await limitedEvidenceConfiguration('LIMITED_PLAYTEST')
+    save('v5-labelled-v2', { ...a0, seed: 20260303, config: other })
+    save('v5-label-v2-identity', { ...a0, config: { ...a0.config, identitySha256: other.identitySha256 } })
+  }
 }

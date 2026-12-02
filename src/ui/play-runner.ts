@@ -97,13 +97,13 @@ export function createWorkerPlayRunner(options:RunnerOptions={}){
       const w=worker
       w.onmessage=(e:MessageEvent<WorkerResponse>)=>{
         const m=e.data
-        if(input.configuration==='LIMITED_PLAYTEST'&&!isWorkerEnvelope(m)){settle(historyMismatch);return}
+        if(input.configuration!==undefined&&!isWorkerEnvelope(m)){settle(historyMismatch);return}
         if('kind' in m){
           if(done)return
           if(m.kind==='PROGRESS')onProgress?.(m.progress);else hooks?.onA0Reused?.()
           return
         }
-        if(input.configuration==='LIMITED_PLAYTEST'&&m.ok&&
+        if(input.configuration!==undefined&&m.ok&&
           !safelyMatches(()=> 'view' in m && matchesPlayRequest(input,m.view))){settle(historyMismatch);return}
         if(m.ok&&!('view' in m)&&!('secondView' in m)){settle({kind:'FAILED',code:'WORKER_MESSAGE_ERROR',message:'想定外の応答です'});return}
         settle({kind:'DONE',computeMs:m.computeMs,
@@ -143,9 +143,9 @@ export function createWorkerPlayRunner(options:RunnerOptions={}){
       const w=worker
       w.onmessage=(e:MessageEvent<WorkerResponse>)=>{
         const m=e.data
-        if(input.configuration==='LIMITED_PLAYTEST'&&!isWorkerEnvelope(m)){settle(historyMismatch);return}
+        if(input.configuration!==undefined&&!isWorkerEnvelope(m)){settle(historyMismatch);return}
         if('kind' in m){if(!done&&m.kind==='PROGRESS')onProgress?.(m.progress);return}
-        if(input.configuration==='LIMITED_PLAYTEST'&&m.ok&&
+        if(input.configuration!==undefined&&m.ok&&
           !safelyMatches(()=> 'observation' in m && matchesObservation(input,m.observation))){settle(historyMismatch);return}
         if(m.ok&&!('observation' in m)){
           settle({kind:'FAILED',code:'WORKER_MESSAGE_ERROR',message:'観測以外の応答です'});return
@@ -206,9 +206,9 @@ export const workerCandidatesRunner:CandidatesRunner=(seed,mode,configuration)=>
     }
     worker.onmessage=(e:MessageEvent<WorkerResponse>)=>{
       const m=e.data
-      if(configuration==='LIMITED_PLAYTEST'&&!isWorkerEnvelope(m)){settle(historyMismatch);return}
+      if(configuration!==undefined&&!isWorkerEnvelope(m)){settle(historyMismatch);return}
       if('kind' in m)return
-      if(configuration==='LIMITED_PLAYTEST'&&m.ok&&
+      if(configuration!==undefined&&m.ok&&
         !safelyMatches(()=> 'candidates' in m && candidateSetMatches(m.candidates,seed,mode,configuration))){settle(historyMismatch);return}
       settle(m.ok&&'candidates' in m
         ?{kind:'DONE',computeMs:m.computeMs,result:{ok:true,set:m.candidates}}

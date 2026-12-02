@@ -6,7 +6,7 @@ import { compareYear, PLAY_DEFAULT_MODE, playConfigDigest, playConfigId, playMod
 import type { DisplayOmission, ObservationInput, ObservationSlice, OmittedRecordCounts, PlayInput, PlayMode, PlayView, SecondPlayInput } from '../../branch-play-source.ts'
 import { candidateSetMatches } from '../../play-candidates.ts'
 import { jsonSame } from '../../play-view.ts'
-import { denseArray, hasDemandTrust, isLimitedTimeline, isLimitedYearStart, LIMITED_PLAYTEST_DRIFT, LIMITED_PLAYTEST_SEED, limitedPlayConfig } from './limited-config.ts'
+import { denseArray, hasDemandTrust, isLimitedTimeline, isLimitedYearStart, isPlayConfiguration, LIMITED_PLAYTEST_DRIFT, limitedPlayConfig, limitedSeed } from './limited-config.ts'
 import { eventsOfYear, lastComputedYear, snapshotOf } from '../../timeline-source.ts'
 import type { TimelineRun } from '../../timeline-source.ts'
 
@@ -127,9 +127,9 @@ export function matchesObservation(input: ObservationInput, slice: ObservationSl
   return validYear(input.year) && input.seed === slice.seed && input.mode === slice.mode && input.year === slice.year
     && slice.year === slice.world.year && slice.configuration === configuration
     && playConfigId(input.mode, configuration) === slice.configId && playConfigDigest(input.mode, configuration) === slice.configDigest
-    && (configuration === undefined ? slice.configIdentity === undefined && !hasDemandTrust(slice.world) : configuration === 'LIMITED_PLAYTEST'
-      && input.mode === 'MULTI_HOUSE_EXPERIMENTAL' && input.seed === LIMITED_PLAYTEST_SEED
-      && slice.configIdentity === limitedPlayConfig().configIdentity && slice.branchId === 'A0-play'
+    && (configuration === undefined ? slice.configIdentity === undefined && !hasDemandTrust(slice.world) : isPlayConfiguration(configuration)
+      && input.mode === 'MULTI_HOUSE_EXPERIMENTAL' && input.seed === limitedSeed(configuration)
+      && slice.configIdentity === limitedPlayConfig(configuration).configIdentity && slice.branchId === 'A0-play'
       && slice.status === 'COMPLETED' && slice.goal === null && slice.playLedger?.length === 0
       && isLimitedYearStart(slice.world, input.year)
       && matchesObservationRecords(slice) && matchesObservationSummaries(slice)
@@ -255,7 +255,7 @@ function isPair(view: PlayView, parentModifierId?: Id): boolean {
     run.playModifierIds?.length === ids.length && ids.every(id => run.playModifierIds?.includes(id))
   return pair !== null && view.modifier.modifierId === playModifierId(input.year, pair, input.signedDelta, input.durationYears)
     && hasIds(a0, parentIds) && hasIds(a1, [...parentIds, view.modifier.modifierId])
-    && (omission ? (configuration !== 'LIMITED_PLAYTEST' || validOmission(omission)) && (['a0', 'a1'] as const).every(side => {
+    && (omission ? (configuration === undefined || validOmission(omission)) && (['a0', 'a1'] as const).every(side => {
       const r = view[side].result
       return r.eventLog.length + sumCounts(omission.omittedEventsByType) === omission.fullEventCount[side]
         && r.decisionTraces.length + sumCounts(omission.omittedTracesByRule) === omission.fullTraceCount[side]
@@ -264,12 +264,12 @@ function isPair(view: PlayView, parentModifierId?: Id): boolean {
     && a0.inputs.configId === playConfigId(mode, configuration) && a0.inputs.configDigest === playConfigDigest(mode, configuration)
     && (configuration === undefined ? [a0, a1].every(run => run.inputs.configIdentity === undefined
       && !hasDemandTrust(run.initialWorld) && !run.result.snapshots.some(hasDemandTrust))
-      : configuration === 'LIMITED_PLAYTEST' && parentModifierId === undefined && !input.second && !view.second
-        && mode === 'MULTI_HOUSE_EXPERIMENTAL' && input.seed === LIMITED_PLAYTEST_SEED
+      : isPlayConfiguration(configuration) && parentModifierId === undefined && !input.second && !view.second
+        && mode === 'MULTI_HOUSE_EXPERIMENTAL' && input.seed === limitedSeed(configuration)
         && validYear(input.year) && input.year < GOAL_YEAR
         && jsonSame(view.modifier, playModifier(input, pair))
         && a0.playLedger?.length === 0 && a1.playLedger?.length === 1 && jsonSame(a1.playLedger[0]!, view.modifier)
-        && isLimitedTimeline(a0, 'A0-play') && isLimitedTimeline(a1, 'A1-play')
+        && isLimitedTimeline(a0, 'A0-play', configuration) && isLimitedTimeline(a1, 'A1-play', configuration)
         && sameSnapshotValue(a0.result.snapshots[input.year - START_YEAR], a1.result.snapshots[input.year - START_YEAR]))
     && a0.result.branchId === expectedBranchId[before] && a1.result.branchId === expectedBranchId[after]
     && [a0, a1].every(run => run.inputs.seed === input.seed && run.result.seed === input.seed)

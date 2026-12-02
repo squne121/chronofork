@@ -7,7 +7,8 @@ import type { ObservationMode, ObservationSlice } from './branch-play-source.ts'
 import { DeskDocuments } from './desk/documents/index.tsx'
 import type { DeskDocumentsProps, DocumentOpenRequest } from './desk/documents/index.tsx'
 import { historyFromObservation, matchesPlayRequest, sameHistoryYearRef } from './desk/data/history.ts'
-import { createLimitedPlaytestSession, limitedObservationInput } from './desk/data/limited-playtest.ts'
+import { createLimitedPlaytestSession } from './desk/data/limited-playtest.ts'
+import type { PlayConfiguration } from './desk/data/limited-config.ts'
 import type { HistoryYear, HistoryYearRef } from './desk/data/history.ts'
 import type { OpenDeskDocument } from './desk/layout/document-link.ts'
 import type { DocumentFilter } from './desk/documents/record-filter.ts'
@@ -76,20 +77,42 @@ function isLegacyEntry():boolean{
 type AppProps = Readonly<{ run?: TimelineRun; playRunner?: PlayRunner; candidatesRunner?: CandidatesRunner }>
 type LimitedSession = ReturnType<typeof createLimitedPlaytestSession>
 
+/** v5 は実験用 URL（?play=v5）でだけ開く。その他の値・未指定は従来の通常入口。 */
+const PLAY_PARAM = 'play'
+function requestedPlayConfiguration(): PlayConfiguration | undefined {
+  return typeof window !== 'undefined' && new URLSearchParams(window.location.search).get(PLAY_PARAM) === 'v5'
+    ? 'LIMITED_PLAYTEST_V5' : undefined
+}
+/** 退出後の再読み込みで v5 に戻らないよう、v5 の入口指定（play=v5）だけを URL から外す。
+ * v2 からの退出や v5 以外の play 値（通常入口として扱う）は従来どおり URL を変えない。 */
+function leavePlayEntry() {
+  if (typeof window === 'undefined') return
+  const url = new URL(window.location.href)
+  if (url.searchParams.get(PLAY_PARAM) !== 'v5') return
+  url.searchParams.delete(PLAY_PARAM)
+  window.history.replaceState(window.history.state, '', url)
+}
+
 export default function App(props: AppProps) {
-  const [limited, setLimited] = useState<{ session: LimitedSession; generation: number }>()
+  const [limited, setLimited] = useState<{ session: LimitedSession; generation: number } | undefined>(() => {
+    const requested = requestedPlayConfiguration()
+    return requested ? { session: createLimitedPlaytestSession(requested), generation: 0 } : undefined
+  })
   const generation = useRef(0)
-  const start = () => setLimited({ session: createLimitedPlaytestSession(), generation: ++generation.current })
-  // 入口をまたぐと Worker だけでなく候補・資料・比較・要求世代も持ち越さない。
+  const start = (configuration: PlayConfiguration) =>
+    setLimited({ session: createLimitedPlaytestSession(configuration), generation: ++generation.current })
+  const exit = () => { leavePlayEntry(); setLimited(undefined) }
+  // 入口をまたぐと Worker だけでなく候補・資料・比較・要求世代も持ち越さない。やり直しは同じ構成で新しいセッションを作る。
   return limited
-    ? <Workspace key={limited.generation} limited={limited.session} onLimitedStart={start} onLimitedExit={() => setLimited(undefined)} />
-    : <Workspace key="normal" {...props} onLimitedStart={start} />
+    ? <Workspace key={limited.generation} limited={limited.session} onLimitedStart={() => start(limited.session.playConfiguration)} onLimitedExit={exit} />
+    : <Workspace key="normal" {...props} onLimitedStart={() => start('LIMITED_PLAYTEST')} />
 }
 
 /** run は試験用の注入口。通常入口では明示操作なしに旧試験を計算しない。 */
 function Workspace({ run: injected, playRunner = workerPlayRunner, candidatesRunner = workerCandidatesRunner,
   limited, onLimitedStart, onLimitedExit }: AppProps & { limited?: LimitedSession; onLimitedStart: () => void; onLimitedExit?: () => void }) {
-  const configuration = limited ? 'LIMITED_PLAYTEST' : undefined
+  const configuration = limited?.playConfiguration
+  const v5 = configuration === 'LIMITED_PLAYTEST_V5'
   const [runState, setRun] = useState<TimelineRun>(() => injected ?? (!limited && isLegacyEntry() ? runExperimentalTimeline(DEFAULT_SEED) : pendingExperimentalRun(limited?.seed ?? DEFAULT_SEED)))
   const [seedText, setSeedText] = useState(String(runState.inputs.seed))
   const [observationMode]=useState<ObservationMode>(()=>!limited&&typeof window!=='undefined'&&new URLSearchParams(window.location.search).get('run')==='legacy-integrated'
@@ -306,7 +329,7 @@ function Workspace({ run: injected, playRunner = workerPlayRunner, candidatesRun
     setObsPendingYear(year)
     setObsProgress(undefined)
     setObsError(undefined)
-    const input = limited ? limitedObservationInput(year) : { seed, mode: observationMode, year }
+    const input = limited ? limited.observationInput(year) : { seed, mode: observationMode, year }
     observationRequests.request({
       input, expectedRef, playback, observe,
       progress: setObsProgress,
@@ -719,11 +742,11 @@ function Workspace({ run: injected, playRunner = workerPlayRunner, candidatesRun
       <header className={desk ? "topbar desk-status" : "topbar"}>
         {!desk && <h1>Project Chronofork</h1>}
         <div className="badge badge-warn" role="status" data-testid="experimental-banner">
-          {limited ? '限定試遊（試験計算・原史 A0 と改変史 A1）' : '試験計算（仮データ・一部のみ実装）'}
+          {v5 ? '限定試遊 v5 実験入口（家系存続モデル・試験計算・原史 A0 と改変史 A1）' : limited ? '限定試遊（試験計算・原史 A0 と改変史 A1）' : '試験計算（仮データ・一部のみ実装）'}
           <span data-testid="build-identity"> / EXPERIMENTAL / {import.meta.env.VITE_BUILD_SHA || 'local'}</span>
           <details className="dev-details"><summary>技術情報</summary>EXPERIMENTAL / CALIBRATION_ONLY
             {limited && <>
-              <p data-testid="limited-configuration">{limited.configuration.configId} / {limited.configuration.configDigest} / seed {limited.seed} / drift 0</p>
+              <p data-testid="limited-configuration">{limited.configuration.configId} / {limited.configuration.configDigest} / seed {limited.seed} / drift 0{v5 && ' / MOTIVATION'}</p>
               <PlaytestEvidenceControls observationId={observationId} observation={observed?.evidence} history={observationYear}
                 filter={documentFilter} comparison={activeDeskResult?.evidence}
                 shown={deskSeedMatches && !workspaceOpen && typeof deskWindow === 'object' ? deskWindow : undefined}
@@ -759,7 +782,8 @@ function Workspace({ run: injected, playRunner = workerPlayRunner, candidatesRun
         <details className="trial-help" data-testid="trial-guide-details">
           <summary>試験構成と現在できること</summary>
           <p className="lead" data-testid="trial-guide">
-            {limited ? '1250〜1350年の固定構成です。原史 A0 を調査し、人物間の信頼へ介入して改変史 A1 と比較できます。正式な勝敗は評価しません。'
+            {v5 ? '1250〜1350年の実験構成（v5・家系存続を婚姻契約の同意に反映する試験値）です。原史 A0 を調査し、人物間の信頼へ介入して改変史 A1 と比較できます。試験用の校正ケースであり、正式なシナリオ・正式な勝敗は評価しません。'
+              : limited ? '1250〜1350年の固定構成です。原史 A0 を調査し、人物間の信頼へ介入して改変史 A1 と比較できます。正式な勝敗は評価しません。'
               : 'この試験版でできること: 人物間信頼へ介入してA1を作り、同年の別ペアへ追加介入してA2まで再計算できます。A0/A1/A2の実Eventと判断根拠を観測します。正式な歴史・勝敗はまだ評価できません。'}
           </p>
         </details>

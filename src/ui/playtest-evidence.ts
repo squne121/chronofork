@@ -11,7 +11,8 @@ import type { ObservationInput, PlayInput, PlayView } from './branch-play-source
 import type { TimelineRun } from './timeline-source.ts'
 import { historyFromObservation, historyFromPlayView, matchesObservation, matchesPlayRequest, sameHistoryYearRef } from './desk/data/history.ts'
 import type { HistoryYear, HistoryYearRef } from './desk/data/history.ts'
-import { LIMITED_PLAYTEST_SEED, limitedPlayConfig } from './desk/data/limited-config.ts'
+import { isPlayConfiguration, limitedPlayConfig, limitedSeed } from './desk/data/limited-config.ts'
+import type { PlayConfiguration } from './desk/data/limited-config.ts'
 import { eventHeadline, isObservationFocusEvent, namesOfYear } from './integrated-overview.ts'
 import { collectAssociations } from './observation/associations.ts'
 import { parseEvidence, EVIDENCE_MAX_BYTES, EvidenceError, REFERENCE_LIMIT } from './playtest-evidence/schema.ts'
@@ -29,23 +30,28 @@ export function evidenceBuild(value: string | undefined, dirty = false): Evidenc
 }
 
 const mode = 'MULTI_HOUSE_EXPERIMENTAL'
-const configuration = 'LIMITED_PLAYTEST'
-export const limitedReplayInput = Object.freeze({ mode, configuration, seed: LIMITED_PLAYTEST_SEED })
+/** 構成ごとの再計算入力。既存の limitedReplayInput は v2 限定試遊のまま。 */
+export function limitedReplayInputFor(configuration: PlayConfiguration) {
+  return Object.freeze({ mode, configuration, seed: limitedSeed(configuration) })
+}
+export const limitedReplayInput = limitedReplayInputFor('LIMITED_PLAYTEST')
 
 async function sha256(text: string): Promise<string> {
   const hash = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
   return Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, '0')).join('')
 }
 
-export async function limitedEvidenceConfiguration() {
-  const { configId, configDigest, configIdentity } = limitedPlayConfig()
+export async function limitedEvidenceConfiguration(configuration: PlayConfiguration = 'LIMITED_PLAYTEST') {
+  const { configId, configDigest, configIdentity } = limitedPlayConfig(configuration)
   // 完全 identity 自体には非公開の校正・初期世界が含まれるため、その照合値だけを持つ。
   return { mode, configuration, configId, configDigest, identitySha256: await sha256(configIdentity) } as const
 }
 
-function checkSelection(input: ObservationInput | PlayInput) {
-  if (input.mode !== mode || input.configuration !== configuration || input.seed !== LIMITED_PLAYTEST_SEED)
-    throw new EvidenceError('UNSUPPORTED_CONFIGURATION', 'Phase 3A は限定試遊の既定構成と seed のみ対応します')
+function checkSelection(input: ObservationInput | PlayInput): PlayConfiguration {
+  const { configuration } = input
+  if (input.mode !== mode || !isPlayConfiguration(configuration) || input.seed !== limitedSeed(configuration))
+    throw new EvidenceError('UNSUPPORTED_CONFIGURATION', '限定試遊（v2 / v5）の構成とその固定 seed のみ対応します')
+  return configuration
 }
 
 export function checkedModifier(year: number, first: Id, second: Id, signedDelta: number, durationYears: number): StatModifier {
@@ -131,7 +137,7 @@ export async function exportPlaytestEvidence(source: EvidenceSource): Promise<Ev
   const { selected, selection, debug } = source
   if (source.outcome.kind !== 'DONE') throw new EvidenceError('NO_RESULT', `現在の結果は採用できません: ${source.outcome.kind}`)
   if (source.requestId !== source.outcome.requestId) throw new EvidenceError('STALE_RESULT', '結果は現在の要求の世代に属しません')
-  checkSelection(source.input)
+  const configuration = checkSelection(source.input)
   const branch = selected.origin.branch
   if (branch !== 'A0' && branch !== 'A1') throw new EvidenceError('UNSUPPORTED_BRANCH', 'A2 以降には対応していません')
   if (!Number.isInteger(selected.year) || selected.year < START_YEAR || selected.year > GOAL_YEAR)
@@ -170,7 +176,7 @@ export async function exportPlaytestEvidence(source: EvidenceSource): Promise<Ev
   const before = await summarizeYear(a0, view?.a0, ids, selection, debug)
   const after = a1 ? await summarizeYear(a1, view?.a1, ids, selection, debug) : undefined
   const evidence: Evidence = {
-    schemaVersion: 1, build: source.build, config: await limitedEvidenceConfiguration(), seed: source.input.seed,
+    schemaVersion: 1, build: source.build, config: await limitedEvidenceConfiguration(configuration), seed: source.input.seed,
     kind: source.kind, year: selected.year, branch, intervention: applied, transfer,
     versions: { ruleset: view?.a0.inputs.rulesetVersion ?? EXPERIMENTAL_TUNING.rulesetVersion,
       rng: view?.a0.inputs.rngVersion ?? rngVersion, scenario: null, legal: null,

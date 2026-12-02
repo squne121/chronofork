@@ -1,5 +1,6 @@
 import type { Id } from '../../simulation/contracts/index.ts'
 import type { BranchChoice, ObservationInput, ObservationSlice, PlayInput, PlayView } from '../branch-play-source.ts'
+import type { PlayConfiguration } from '../desk/data/limited-config.ts'
 
 export type EvidenceBuild = Readonly<{ kind: 'COMMIT'; sha: string }> |
   Readonly<{ kind: 'LOCAL'; reason: 'LOCAL' | 'UNKNOWN' | 'DIRTY' }>
@@ -22,7 +23,8 @@ export type BranchEvidence = Readonly<{
 export type Evidence = Readonly<{
   schemaVersion: 1
   build: EvidenceBuild
-  config: Readonly<{ mode: 'MULTI_HOUSE_EXPERIMENTAL'; configuration: 'LIMITED_PLAYTEST'; configId: string;
+  /** 同じ schemaVersion 1 で v2 / v5 限定試遊を区別する。seed は構成ごとに固定。 */
+  config: Readonly<{ mode: 'MULTI_HOUSE_EXPERIMENTAL'; configuration: PlayConfiguration; configId: string;
     configDigest: string; identitySha256: string }>
   seed: number
   kind: 'OBSERVATION' | 'COMPARISON'

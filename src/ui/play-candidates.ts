@@ -2,7 +2,7 @@
 // 候補の適格性は branch-play-source の interventionTargetIssue（CLIと共通）を唯一の判定とし、ここで別規則を作らない。
 import type { Id, WorldState } from '../simulation/contracts/index.ts'
 import { interventionTargetIssue, playConfigDigest, playConfigId, runPlayBaseline } from './branch-play-source.ts'
-import { denseArray, hasDemandTrust, isCompleteLimitedA0, LIMITED_PLAYTEST_SEED, limitedPlayConfig } from './desk/data/limited-config.ts'
+import { denseArray, hasDemandTrust, isCompleteLimitedA0, isPlayConfiguration, limitedPlayConfig, limitedSeed } from './desk/data/limited-config.ts'
 import type { PlayConfiguration } from './desk/data/limited-config.ts'
 import type { TimelineRun } from './timeline-source.ts'
 import type { PlayMode } from './branch-play-source.ts'
@@ -35,9 +35,9 @@ export function extractCandidates(seed: number, mode: PlayMode, snapshots: reado
 
 /** 限定試遊の来歴は snapshot に後付けせず、検証した実 A0 の封筒から取得する。 */
 export function extractCandidatesFromA0(a0: TimelineRun, mode: PlayMode, configuration?: PlayConfiguration): PlayCandidateSet | undefined {
-  if (configuration === 'LIMITED_PLAYTEST') {
-    if (mode !== 'MULTI_HOUSE_EXPERIMENTAL' || !isCompleteLimitedA0(a0)) return undefined
-    return { ...extractCandidates(a0.inputs.seed, mode, a0.result.snapshots), configuration, ...limitedPlayConfig() }
+  if (configuration !== undefined) {
+    if (!isPlayConfiguration(configuration) || mode !== 'MULTI_HOUSE_EXPERIMENTAL' || !isCompleteLimitedA0(a0, configuration)) return undefined
+    return { ...extractCandidates(a0.inputs.seed, mode, a0.result.snapshots), configuration, ...limitedPlayConfig(configuration) }
   }
   if (a0.inputs.configIdentity !== undefined || a0.result.snapshots.some(hasDemandTrust)) return undefined
   return extractCandidates(a0.inputs.seed, mode, a0.result.snapshots)
@@ -54,8 +54,9 @@ export const candidatesAtYear = (set: PlayCandidateSet, year: number): readonly 
 export const candidateSetMatches = (set: PlayCandidateSet | undefined, seed: number, mode: PlayMode, configuration?: PlayConfiguration): set is PlayCandidateSet =>
   set !== undefined && set.seed === seed && set.mode === mode && set.configuration === configuration
   && set.configDigest === playConfigDigest(mode, configuration)
-  && set.configIdentity === (configuration === 'LIMITED_PLAYTEST' ? limitedPlayConfig().configIdentity : undefined)
-  && (configuration !== 'LIMITED_PLAYTEST' || (mode === 'MULTI_HOUSE_EXPERIMENTAL' && seed === LIMITED_PLAYTEST_SEED
+  && (configuration === undefined || isPlayConfiguration(configuration))
+  && set.configIdentity === (configuration !== undefined ? limitedPlayConfig(configuration).configIdentity : undefined)
+  && (configuration === undefined || (mode === 'MULTI_HOUSE_EXPERIMENTAL' && seed === limitedSeed(configuration)
     && set.configId === playConfigId(mode, configuration)
     && denseArray(set.candidates, c => typeof c.id === 'string' && denseArray(c.ranges, range =>
       Number.isInteger(range[0]) && Number.isInteger(range[1]) && range[0] <= range[1]))))

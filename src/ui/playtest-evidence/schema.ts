@@ -1,5 +1,5 @@
 import { GOAL_YEAR, START_YEAR } from '../../simulation/contracts/index.ts'
-import { LIMITED_PLAYTEST_SEED } from '../desk/data/limited-config.ts'
+import { isPlayConfiguration, limitedSeed } from '../desk/data/limited-config.ts'
 import type { Evidence } from './types.ts'
 
 export const EVIDENCE_MAX_BYTES = 64 * 1024
@@ -72,8 +72,8 @@ export function parseEvidence(json: string): Evidence {
     requireField(build.kind === 'LOCAL' && oneOf(build.reason, 'LOCAL', 'UNKNOWN', 'DIRTY'), 'build')
   }
   const config = record(root.config, 'mode configuration configId configDigest identitySha256', 'config')
-  if (config.mode !== 'MULTI_HOUSE_EXPERIMENTAL' || config.configuration !== 'LIMITED_PLAYTEST' || root.seed !== LIMITED_PLAYTEST_SEED)
-    throw new EvidenceError('UNSUPPORTED_CONFIGURATION', '限定試遊の既定構成と seed のみ対応します')
+  if (config.mode !== 'MULTI_HOUSE_EXPERIMENTAL' || !isPlayConfiguration(config.configuration) || root.seed !== limitedSeed(config.configuration))
+    throw new EvidenceError('UNSUPPORTED_CONFIGURATION', '限定試遊（v2 / v5）の構成とその固定 seed のみ対応します')
   requireField(text(config.configId, 256) && text(config.configDigest, 128) && sha256(config.identitySha256), 'config')
   const versions = record(root.versions, 'ruleset rng scenario legal baseScenario legalRules', 'versions')
   const legalRules = record(versions.legalRules, 'ordinaryMarriage reviewedSuccession', 'versions.legalRules')

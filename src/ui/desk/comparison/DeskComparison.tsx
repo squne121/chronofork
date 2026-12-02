@@ -217,7 +217,7 @@ export function DeskComparison({ view, pair, year, target, focus, context, onRet
 }>) {
   const comparison = useMemo(() => comparisonAt(view, pair, year), [view, pair, year])
   const comparedView = pair === 'A1_A2' ? view.second : view
-  const limited = comparedView?.input.configuration === 'LIMITED_PLAYTEST'
+  const limited = comparedView !== undefined && comparedView.input.configuration !== undefined
   const interventionPair = limited ? [comparedView.input.firstPersonId, comparedView.input.secondPersonId] as const : undefined
   return <section aria-label="歴史の比較">
     <h3>同じ年の歴史を比較</h3>
